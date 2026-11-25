@@ -10,6 +10,9 @@ class DatabaseApp(wx.Frame):
     # 建立資料庫連線
     self.connect_db()
     
+    # 建立 Trigger
+    self.create_trigger()
+    
     # 建立 Notebook (Tab容器)
     panel = wx.Panel(self)
     notebook = wx.Notebook(panel)
@@ -18,11 +21,13 @@ class DatabaseApp(wx.Frame):
     self.student_tab = StudentTab(notebook, self)
     self.course_tab = CourseTab(notebook, self)
     self.enroll_tab = EnrollTab(notebook, self)
+    self.score_tab = ScoreTab(notebook, self)
     
     # 加入分頁
     notebook.AddPage(self.student_tab, "學生管理")
     notebook.AddPage(self.course_tab, "課程管理")
     notebook.AddPage(self.enroll_tab, "選課管理")
+    notebook.AddPage(self.score_tab, "成績管理")
     
     sizer = wx.BoxSizer()
     sizer.Add(notebook, 1, wx.EXPAND)
@@ -43,6 +48,26 @@ class DatabaseApp(wx.Frame):
       self.cursor = self.conn.cursor()
     except Error as e:
       wx.MessageBox(f'資料庫連線失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+  
+  def create_trigger(self):
+    try:
+      self.cursor.execute("DROP TRIGGER IF EXISTS check_mid_score")
+      
+      trigger_sql = """
+      CREATE TRIGGER check_mid_score
+      AFTER UPDATE ON Enrollment
+      FOR EACH ROW
+      BEGIN
+        IF NEW.MidScore < 60 THEN
+          INSERT IGNORE INTO Reminder (SID, CID)
+          VALUES (NEW.SID, NEW.CID);
+        END IF;
+      END
+      """
+      self.cursor.execute(trigger_sql)
+      self.conn.commit()
+    except Error as e:
+      print(f'Trigger 建立失敗: {e}')
 
 class StudentTab(wx.Panel):
   def __init__(self, parent, db_app):
@@ -221,6 +246,106 @@ class EnrollTab(wx.Panel):
       self.cid_text.Clear()
     except Error as e:
       wx.MessageBox(f'選課失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+
+class ScoreTab(wx.Panel):
+  def __init__(self, parent, db_app):
+    super().__init__(parent)
+    self.db_app = db_app
+    
+    vbox = wx.BoxSizer(wx.VERTICAL)
+    
+    # 學號
+    hbox1 = wx.BoxSizer(wx.HORIZONTAL)
+    label1 = wx.StaticText(self, label='學號:')
+    hbox1.Add(label1, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.sid_text = wx.TextCtrl(self)
+    hbox1.Add(self.sid_text, proportion=1)
+    vbox.Add(hbox1, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 課程代碼
+    hbox2 = wx.BoxSizer(wx.HORIZONTAL)
+    label2 = wx.StaticText(self, label='課程代碼:')
+    hbox2.Add(label2, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.cid_text = wx.TextCtrl(self)
+    hbox2.Add(self.cid_text, proportion=1)
+    vbox.Add(hbox2, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 期中成績
+    hbox3 = wx.BoxSizer(wx.HORIZONTAL)
+    label3 = wx.StaticText(self, label='期中成績:')
+    hbox3.Add(label3, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.mid_score_text = wx.TextCtrl(self)
+    hbox3.Add(self.mid_score_text, proportion=1)
+    vbox.Add(hbox3, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 期末成績
+    hbox4 = wx.BoxSizer(wx.HORIZONTAL)
+    label4 = wx.StaticText(self, label='期末成績:')
+    hbox4.Add(label4, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.final_score_text = wx.TextCtrl(self)
+    hbox4.Add(self.final_score_text, proportion=1)
+    vbox.Add(hbox4, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 按鈕
+    btn_box = wx.BoxSizer(wx.HORIZONTAL)
+    mid_button = wx.Button(self, label='輸入期中成績')
+    mid_button.Bind(wx.EVT_BUTTON, self.on_mid_score)
+    btn_box.Add(mid_button, flag=wx.ALL, border=5)
+    
+    final_button = wx.Button(self, label='輸入期末成績')
+    final_button.Bind(wx.EVT_BUTTON, self.on_final_score)
+    btn_box.Add(final_button, flag=wx.ALL, border=5)
+    
+    vbox.Add(btn_box, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
+    
+    self.SetSizer(vbox)
+  
+  def on_mid_score(self, event):
+    try:
+      sid = self.sid_text.GetValue().strip()
+      cid = self.cid_text.GetValue().strip()
+      
+      if not sid or not cid:
+        wx.MessageBox('請輸入學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
+        return
+      
+      score = int(self.mid_score_text.GetValue())
+      
+      sql = "UPDATE Enrollment SET MidScore = %s WHERE SID = %s AND CID = %s"
+      self.db_app.cursor.execute(sql, (score, sid, cid))
+      self.db_app.conn.commit()
+      wx.MessageBox('期中成績輸入成功！', '成功', wx.OK | wx.ICON_INFORMATION)
+    except Error as e:
+      wx.MessageBox(f'輸入失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+  
+  def on_final_score(self, event):
+    try:
+      sid = self.sid_text.GetValue().strip()
+      cid = self.cid_text.GetValue().strip()
+      
+      if not sid or not cid:
+        wx.MessageBox('請輸入學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
+        return
+      
+      score = int(self.final_score_text.GetValue())
+      
+      sql = "UPDATE Enrollment SET FinalScore = %s WHERE SID = %s AND CID = %s"
+      self.db_app.cursor.execute(sql, (score, sid, cid))
+      self.db_app.conn.commit()
+      
+      # 計算總成績
+      sql_total = """
+      SELECT MidScore, FinalScore 
+      FROM Enrollment 
+      WHERE SID = %s AND CID = %s
+      """
+      self.db_app.cursor.execute(sql_total, (sid, cid))
+      result = self.db_app.cursor.fetchone()
+      if result:
+        total = result[0] * 0.4 + result[1] * 0.6
+        wx.MessageBox(f'期末成績輸入成功！\n總成績: {total:.2f}', '成功', wx.OK | wx.ICON_INFORMATION)
+    except Error as e:
+      wx.MessageBox(f'輸入失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
 
 if __name__ == '__main__':
   app = wx.App()
