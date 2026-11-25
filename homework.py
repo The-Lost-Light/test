@@ -14,6 +14,14 @@ class DatabaseApp(wx.Frame):
     panel = wx.Panel(self)
     notebook = wx.Notebook(panel)
     
+    # 建立各個分頁
+    self.student_tab = StudentTab(notebook, self)
+    self.course_tab = CourseTab(notebook, self)
+    
+    # 加入分頁
+    notebook.AddPage(self.student_tab, "學生管理")
+    notebook.AddPage(self.course_tab, "課程管理")
+    
     sizer = wx.BoxSizer()
     sizer.Add(notebook, 1, wx.EXPAND)
     panel.SetSizer(sizer)
@@ -33,6 +41,136 @@ class DatabaseApp(wx.Frame):
       self.cursor = self.conn.cursor()
     except Error as e:
       wx.MessageBox(f'資料庫連線失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+
+class StudentTab(wx.Panel):
+  def __init__(self, parent, db_app):
+    super().__init__(parent)
+    self.db_app = db_app
+    
+    vbox = wx.BoxSizer(wx.VERTICAL)
+    
+    # 學號
+    hbox1 = wx.BoxSizer(wx.HORIZONTAL)
+    label1 = wx.StaticText(self, label='學號:')
+    hbox1.Add(label1, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.sid_text = wx.TextCtrl(self)
+    hbox1.Add(self.sid_text, proportion=1)
+    vbox.Add(hbox1, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 名字
+    hbox2 = wx.BoxSizer(wx.HORIZONTAL)
+    label2 = wx.StaticText(self, label='名字:')
+    hbox2.Add(label2, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.fname_text = wx.TextCtrl(self)
+    hbox2.Add(self.fname_text, proportion=1)
+    vbox.Add(hbox2, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 姓氏
+    hbox3 = wx.BoxSizer(wx.HORIZONTAL)
+    label3 = wx.StaticText(self, label='姓氏:')
+    hbox3.Add(label3, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.lname_text = wx.TextCtrl(self)
+    hbox3.Add(self.lname_text, proportion=1)
+    vbox.Add(hbox3, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 年級
+    hbox4 = wx.BoxSizer(wx.HORIZONTAL)
+    label4 = wx.StaticText(self, label='年級:')
+    hbox4.Add(label4, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.grade_text = wx.TextCtrl(self)
+    hbox4.Add(self.grade_text, proportion=1)
+    vbox.Add(hbox4, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 性別
+    hbox5 = wx.BoxSizer(wx.HORIZONTAL)
+    label5 = wx.StaticText(self, label='性別:')
+    hbox5.Add(label5, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.sex_choice = wx.Choice(self, choices=['M', 'F'])
+    hbox5.Add(self.sex_choice, proportion=1)
+    vbox.Add(hbox5, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # Email
+    hbox6 = wx.BoxSizer(wx.HORIZONTAL)
+    label6 = wx.StaticText(self, label='Email:')
+    hbox6.Add(label6, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.email_text = wx.TextCtrl(self)
+    hbox6.Add(self.email_text, proportion=1)
+    vbox.Add(hbox6, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 按鈕
+    add_button = wx.Button(self, label='新增學生')
+    add_button.Bind(wx.EVT_BUTTON, self.on_add_student)
+    vbox.Add(add_button, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
+    
+    self.SetSizer(vbox)
+  
+  def on_add_student(self, event):
+    try:
+      data = (
+        self.sid_text.GetValue(),
+        self.fname_text.GetValue(),
+        self.lname_text.GetValue(),
+        int(self.grade_text.GetValue()),
+        self.sex_choice.GetStringSelection(),
+        self.email_text.GetValue()
+      )
+      sql = "INSERT INTO STUDENT (SID, Fname, Lname, Grade, Sex, Email) VALUES (%s, %s, %s, %s, %s, %s)"
+      self.db_app.cursor.execute(sql, data)
+      self.db_app.conn.commit()
+      wx.MessageBox('學生新增成功！', '成功', wx.OK | wx.ICON_INFORMATION)
+      
+      # 清空欄位
+      self.sid_text.Clear()
+      self.fname_text.Clear()
+      self.lname_text.Clear()
+      self.grade_text.Clear()
+      self.email_text.Clear()
+    except Error as e:
+      wx.MessageBox(f'新增失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+
+class CourseTab(wx.Panel):
+  def __init__(self, parent, db_app):
+    super().__init__(parent)
+    self.db_app = db_app
+    
+    vbox = wx.BoxSizer(wx.VERTICAL)
+    
+    # 課程代碼
+    hbox1 = wx.BoxSizer(wx.HORIZONTAL)
+    label1 = wx.StaticText(self, label='課程代碼:')
+    hbox1.Add(label1, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.cid_text = wx.TextCtrl(self)
+    hbox1.Add(self.cid_text, proportion=1)
+    vbox.Add(hbox1, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 課程名稱
+    hbox2 = wx.BoxSizer(wx.HORIZONTAL)
+    label2 = wx.StaticText(self, label='課程名稱:')
+    hbox2.Add(label2, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.cname_text = wx.TextCtrl(self)
+    hbox2.Add(self.cname_text, proportion=1)
+    vbox.Add(hbox2, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 按鈕
+    add_button = wx.Button(self, label='新增課程')
+    add_button.Bind(wx.EVT_BUTTON, self.on_add_course)
+    vbox.Add(add_button, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
+    
+    self.SetSizer(vbox)
+  
+  def on_add_course(self, event):
+    try:
+      data = (self.cid_text.GetValue(), self.cname_text.GetValue())
+      sql = "INSERT INTO COURSE (CID, Cname) VALUES (%s, %s)"
+      self.db_app.cursor.execute(sql, data)
+      self.db_app.conn.commit()
+      wx.MessageBox('課程新增成功！', '成功', wx.OK | wx.ICON_INFORMATION)
+      
+      # 清空欄位
+      self.cid_text.Clear()
+      self.cname_text.Clear()
+    except Error as e:
+      wx.MessageBox(f'新增失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
 
 if __name__ == '__main__':
   app = wx.App()
