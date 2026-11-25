@@ -17,10 +17,12 @@ class DatabaseApp(wx.Frame):
     # 建立各個分頁
     self.student_tab = StudentTab(notebook, self)
     self.course_tab = CourseTab(notebook, self)
+    self.enroll_tab = EnrollTab(notebook, self)
     
     # 加入分頁
     notebook.AddPage(self.student_tab, "學生管理")
     notebook.AddPage(self.course_tab, "課程管理")
+    notebook.AddPage(self.enroll_tab, "選課管理")
     
     sizer = wx.BoxSizer()
     sizer.Add(notebook, 1, wx.EXPAND)
@@ -171,6 +173,54 @@ class CourseTab(wx.Panel):
       self.cname_text.Clear()
     except Error as e:
       wx.MessageBox(f'新增失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+
+class EnrollTab(wx.Panel):
+  def __init__(self, parent, db_app):
+    super().__init__(parent)
+    self.db_app = db_app
+    
+    vbox = wx.BoxSizer(wx.VERTICAL)
+    
+    # 學號
+    hbox1 = wx.BoxSizer(wx.HORIZONTAL)
+    label1 = wx.StaticText(self, label='學號:')
+    hbox1.Add(label1, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.sid_text = wx.TextCtrl(self)
+    hbox1.Add(self.sid_text, proportion=1)
+    vbox.Add(hbox1, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 課程代碼
+    hbox2 = wx.BoxSizer(wx.HORIZONTAL)
+    label2 = wx.StaticText(self, label='課程代碼:')
+    hbox2.Add(label2, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.cid_text = wx.TextCtrl(self)
+    hbox2.Add(self.cid_text, proportion=1)
+    vbox.Add(hbox2, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 按鈕
+    enroll_button = wx.Button(self, label='選課')
+    enroll_button.Bind(wx.EVT_BUTTON, self.on_enroll)
+    vbox.Add(enroll_button, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
+    
+    self.SetSizer(vbox)
+  
+  def on_enroll(self, event):
+    try:
+      sid = self.sid_text.GetValue().strip()
+      cid = self.cid_text.GetValue().strip()
+      
+      if not sid or not cid:
+        wx.MessageBox('請輸入學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
+        return
+      
+      sql = "INSERT INTO Enrollment (SID, CID) VALUES (%s, %s)"
+      self.db_app.cursor.execute(sql, (sid, cid))
+      self.db_app.conn.commit()
+      wx.MessageBox('選課成功！', '成功', wx.OK | wx.ICON_INFORMATION)
+      self.sid_text.Clear()
+      self.cid_text.Clear()
+    except Error as e:
+      wx.MessageBox(f'選課失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
 
 if __name__ == '__main__':
   app = wx.App()
