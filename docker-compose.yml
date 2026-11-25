@@ -13,6 +13,15 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     restart: unless-stopped
+  adminer:
+    image: adminer:latest
+    restart: always
+    ports:
+      - 8080:8080
+    depends_on:
+      - mysql
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
 
 volumes:
   mysql_data:
