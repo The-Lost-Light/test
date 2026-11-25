@@ -10,6 +10,9 @@ class DatabaseApp(wx.Frame):
     # 建立資料庫連線
     self.connect_db()
     
+    # 建立 Trigger
+    self.create_trigger()
+    
     # 建立 Notebook (Tab容器)
     panel = wx.Panel(self)
     notebook = wx.Notebook(panel)
@@ -39,6 +42,26 @@ class DatabaseApp(wx.Frame):
       self.cursor = self.conn.cursor()
     except Error as e:
       wx.MessageBox(f'資料庫連線失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+  
+  def create_trigger(self):
+    try:
+      self.cursor.execute("DROP TRIGGER IF EXISTS check_mid_score")
+      
+      trigger_sql = """
+      CREATE TRIGGER check_mid_score
+      AFTER UPDATE ON Enrollment
+      FOR EACH ROW
+      BEGIN
+        IF NEW.MidScore < 60 THEN
+          INSERT IGNORE INTO Reminder (SID, CID)
+          VALUES (NEW.SID, NEW.CID);
+        END IF;
+      END
+      """
+      self.cursor.execute(trigger_sql)
+      self.conn.commit()
+    except Error as e:
+      print(f'Trigger 建立失敗: {e}')
 
 class ScoreTab(wx.Panel):
   def __init__(self, parent, db_app):
