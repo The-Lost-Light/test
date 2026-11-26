@@ -1,5 +1,8 @@
 import wx
 from mysql.connector import Error
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 
 import mysql.connector
 
@@ -368,6 +371,14 @@ class QueryTab(wx.Panel):
     grades_button.Bind(wx.EVT_BUTTON, self.on_show_grades)
     vbox.Add(grades_button, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
     
+    # 分隔線
+    vbox.Add(wx.StaticLine(self), flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 預警資料
+    reminder_button = wx.Button(self, label='列出預警資料')
+    reminder_button.Bind(wx.EVT_BUTTON, self.on_show_reminder)
+    vbox.Add(reminder_button, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
+    
     # 結果顯示區
     self.result_text = wx.TextCtrl(self, style=wx.TE_MULTILINE|wx.TE_READONLY)
     vbox.Add(self.result_text, proportion=1, flag=wx.EXPAND|wx.ALL, border=10)
@@ -402,6 +413,30 @@ class QueryTab(wx.Panel):
       
       if not results:
         message = "查無資料"
+      
+      self.result_text.SetValue(message)
+    except Error as e:
+      wx.MessageBox(f'查詢失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+  
+  def on_show_reminder(self, event):
+    try:
+      sql = """
+      SELECT CONCAT(s.Fname, ' ', s.Lname) AS 姓名, c.Cname AS 科目, 
+           e.MidScore AS 分數, s.Email
+      FROM Reminder r
+      JOIN STUDENT s ON r.SID = s.SID
+      JOIN COURSE c ON r.CID = c.CID
+      JOIN Enrollment e ON r.SID = e.SID AND r.CID = e.CID
+      """
+      self.db_app.cursor.execute(sql)
+      results = self.db_app.cursor.fetchall()
+      
+      message = "預警資料:\n\n"
+      for row in results:
+        message += f"姓名: {row[0]}, 科目: {row[1]}, 分數: {row[2]}, Email: {row[3]}\n"
+      
+      if not results:
+        message = "目前沒有預警資料"
       
       self.result_text.SetValue(message)
     except Error as e:
