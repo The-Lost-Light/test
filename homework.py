@@ -73,6 +73,39 @@ class DatabaseApp(wx.Frame):
       self.conn.commit()
     except Error as e:
       print(f'Trigger 建立失敗: {e}')
+  
+  def get_students(self):
+    """取得所有學生列表"""
+    try:
+      self.cursor.execute("SELECT SID, CONCAT(Fname, ' ', Lname) FROM STUDENT ORDER BY SID")
+      return self.cursor.fetchall()
+    except Error as e:
+      print(f'取得學生列表失敗: {e}')
+      return []
+  
+  def get_courses(self):
+    """取得所有課程列表"""
+    try:
+      self.cursor.execute("SELECT CID, Cname FROM COURSE ORDER BY CID")
+      return self.cursor.fetchall()
+    except Error as e:
+      print(f'取得課程列表失敗: {e}')
+      return []
+  
+  def get_enrolled_courses(self, sid):
+    """取得學生已選課程列表"""
+    try:
+      self.cursor.execute("""
+        SELECT e.CID, c.Cname 
+        FROM Enrollment e
+        JOIN COURSE c ON e.CID = c.CID
+        WHERE e.SID = %s
+        ORDER BY e.CID
+      """, (sid,))
+      return self.cursor.fetchall()
+    except Error as e:
+      print(f'取得已選課程失敗: {e}')
+      return []
 
 class StudentTab(wx.Panel):
   def __init__(self, parent, db_app):
@@ -211,20 +244,20 @@ class EnrollTab(wx.Panel):
     
     vbox = wx.BoxSizer(wx.VERTICAL)
     
-    # 學號
+    # 學號下拉選單
     hbox1 = wx.BoxSizer(wx.HORIZONTAL)
     label1 = wx.StaticText(self, label='學號:')
     hbox1.Add(label1, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
-    self.sid_text = wx.TextCtrl(self)
-    hbox1.Add(self.sid_text, proportion=1)
+    self.sid_choice = wx.Choice(self)
+    hbox1.Add(self.sid_choice, proportion=1)
     vbox.Add(hbox1, flag=wx.EXPAND|wx.ALL, border=10)
     
-    # 課程代碼
+    # 課程代碼下拉選單
     hbox2 = wx.BoxSizer(wx.HORIZONTAL)
     label2 = wx.StaticText(self, label='課程代碼:')
     hbox2.Add(label2, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
-    self.cid_text = wx.TextCtrl(self)
-    hbox2.Add(self.cid_text, proportion=1)
+    self.cid_choice = wx.Choice(self)
+    hbox2.Add(self.cid_choice, proportion=1)
     vbox.Add(hbox2, flag=wx.EXPAND|wx.ALL, border=10)
     
     # 按鈕
@@ -233,22 +266,47 @@ class EnrollTab(wx.Panel):
     vbox.Add(enroll_button, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
     
     self.SetSizer(vbox)
+    
+    # 初始化下拉選單
+    self.refresh_dropdowns()
+  
+  def refresh_dropdowns(self):
+    """更新下拉選單內容"""
+    # 更新學生列表
+    self.sid_choice.Clear()
+    students = self.db_app.get_students()
+    self.student_data = {}
+    for sid, name in students:
+      display = f"{sid} - {name}"
+      self.sid_choice.Append(display)
+      self.student_data[display] = sid
+    
+    # 更新課程列表
+    self.cid_choice.Clear()
+    courses = self.db_app.get_courses()
+    self.course_data = {}
+    for cid, cname in courses:
+      display = f"{cid} - {cname}"
+      self.cid_choice.Append(display)
+      self.course_data[display] = cid
   
   def on_enroll(self, event):
     try:
-      sid = self.sid_text.GetValue().strip()
-      cid = self.cid_text.GetValue().strip()
+      sid_display = self.sid_choice.GetStringSelection()
+      cid_display = self.cid_choice.GetStringSelection()
       
-      if not sid or not cid:
-        wx.MessageBox('請輸入學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
+      if not sid_display or not cid_display:
+        wx.MessageBox('請選擇學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
         return
       
+      sid = self.student_data[sid_display]
+      cid = self.course_data[cid_display]
+      
+      data = (sid, cid)
       sql = "INSERT INTO Enrollment (SID, CID) VALUES (%s, %s)"
-      self.db_app.cursor.execute(sql, (sid, cid))
+      self.db_app.cursor.execute(sql, data)
       self.db_app.conn.commit()
       wx.MessageBox('選課成功！', '成功', wx.OK | wx.ICON_INFORMATION)
-      self.sid_text.Clear()
-      self.cid_text.Clear()
     except Error as e:
       wx.MessageBox(f'選課失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
 
@@ -259,20 +317,21 @@ class ScoreTab(wx.Panel):
     
     vbox = wx.BoxSizer(wx.VERTICAL)
     
-    # 學號
+    # 學號下拉選單
     hbox1 = wx.BoxSizer(wx.HORIZONTAL)
     label1 = wx.StaticText(self, label='學號:')
     hbox1.Add(label1, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
-    self.sid_text = wx.TextCtrl(self)
-    hbox1.Add(self.sid_text, proportion=1)
+    self.sid_choice = wx.Choice(self)
+    self.sid_choice.Bind(wx.EVT_CHOICE, self.on_student_selected)
+    hbox1.Add(self.sid_choice, proportion=1)
     vbox.Add(hbox1, flag=wx.EXPAND|wx.ALL, border=10)
     
-    # 課程代碼
+    # 課程代碼下拉選單
     hbox2 = wx.BoxSizer(wx.HORIZONTAL)
     label2 = wx.StaticText(self, label='課程代碼:')
     hbox2.Add(label2, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
-    self.cid_text = wx.TextCtrl(self)
-    hbox2.Add(self.cid_text, proportion=1)
+    self.cid_choice = wx.Choice(self)
+    hbox2.Add(self.cid_choice, proportion=1)
     vbox.Add(hbox2, flag=wx.EXPAND|wx.ALL, border=10)
     
     # 期中成績
@@ -304,16 +363,49 @@ class ScoreTab(wx.Panel):
     vbox.Add(btn_box, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
     
     self.SetSizer(vbox)
+    
+    # 初始化下拉選單
+    self.refresh_dropdowns()
+  
+  def refresh_dropdowns(self):
+    """更新下拉選單內容"""
+    # 更新學生列表
+    self.sid_choice.Clear()
+    students = self.db_app.get_students()
+    self.student_data = {}
+    for sid, name in students:
+      display = f"{sid} - {name}"
+      self.sid_choice.Append(display)
+      self.student_data[display] = sid
+  
+  def on_student_selected(self, event):
+    """當選擇學生時，更新課程列表為該學生已選的課程"""
+    sid_display = self.sid_choice.GetStringSelection()
+    if not sid_display:
+      return
+    
+    sid = self.student_data[sid_display]
+    
+    # 取得該學生已選課程
+    self.cid_choice.Clear()
+    courses = self.db_app.get_enrolled_courses(sid)
+    self.course_data = {}
+    for cid, cname in courses:
+      display = f"{cid} - {cname}"
+      self.cid_choice.Append(display)
+      self.course_data[display] = cid
   
   def on_mid_score(self, event):
     try:
-      sid = self.sid_text.GetValue().strip()
-      cid = self.cid_text.GetValue().strip()
+      sid_display = self.sid_choice.GetStringSelection()
+      cid_display = self.cid_choice.GetStringSelection()
       
-      if not sid or not cid:
-        wx.MessageBox('請輸入學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
+      if not sid_display or not cid_display:
+        wx.MessageBox('請選擇學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
         return
       
+      sid = self.student_data[sid_display]
+      cid = self.course_data[cid_display]
       score = int(self.mid_score_text.GetValue())
       
       sql = "UPDATE Enrollment SET MidScore = %s WHERE SID = %s AND CID = %s"
@@ -325,13 +417,15 @@ class ScoreTab(wx.Panel):
   
   def on_final_score(self, event):
     try:
-      sid = self.sid_text.GetValue().strip()
-      cid = self.cid_text.GetValue().strip()
+      sid_display = self.sid_choice.GetStringSelection()
+      cid_display = self.cid_choice.GetStringSelection()
       
-      if not sid or not cid:
-        wx.MessageBox('請輸入學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
+      if not sid_display or not cid_display:
+        wx.MessageBox('請選擇學號和課程代碼', '提示', wx.OK | wx.ICON_WARNING)
         return
       
+      sid = self.student_data[sid_display]
+      cid = self.course_data[cid_display]
       score = int(self.final_score_text.GetValue())
       
       sql = "UPDATE Enrollment SET FinalScore = %s WHERE SID = %s AND CID = %s"
