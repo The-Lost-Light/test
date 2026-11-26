@@ -1,5 +1,8 @@
 import wx
 from mysql.connector import Error
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 
 import mysql.connector
 
@@ -22,12 +25,14 @@ class DatabaseApp(wx.Frame):
     self.course_tab = CourseTab(notebook, self)
     self.enroll_tab = EnrollTab(notebook, self)
     self.score_tab = ScoreTab(notebook, self)
+    self.query_tab = QueryTab(notebook, self)
     
     # 加入分頁
     notebook.AddPage(self.student_tab, "學生管理")
     notebook.AddPage(self.course_tab, "課程管理")
     notebook.AddPage(self.enroll_tab, "選課管理")
     notebook.AddPage(self.score_tab, "成績管理")
+    notebook.AddPage(self.query_tab, "查詢")
     
     sizer = wx.BoxSizer()
     sizer.Add(notebook, 1, wx.EXPAND)
@@ -346,6 +351,96 @@ class ScoreTab(wx.Panel):
         wx.MessageBox(f'期末成績輸入成功！\n總成績: {total:.2f}', '成功', wx.OK | wx.ICON_INFORMATION)
     except Error as e:
       wx.MessageBox(f'輸入失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+
+class QueryTab(wx.Panel):
+  def __init__(self, parent, db_app):
+    super().__init__(parent)
+    self.db_app = db_app
+    
+    vbox = wx.BoxSizer(wx.VERTICAL)
+    
+    # 查詢課程成績
+    hbox1 = wx.BoxSizer(wx.HORIZONTAL)
+    label1 = wx.StaticText(self, label='課程代碼:')
+    hbox1.Add(label1, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
+    self.cid_text = wx.TextCtrl(self)
+    hbox1.Add(self.cid_text, proportion=1)
+    vbox.Add(hbox1, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    grades_button = wx.Button(self, label='查詢課程成績')
+    grades_button.Bind(wx.EVT_BUTTON, self.on_show_grades)
+    vbox.Add(grades_button, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
+    
+    # 分隔線
+    vbox.Add(wx.StaticLine(self), flag=wx.EXPAND|wx.ALL, border=10)
+    
+    # 預警資料
+    reminder_button = wx.Button(self, label='列出預警資料')
+    reminder_button.Bind(wx.EVT_BUTTON, self.on_show_reminder)
+    vbox.Add(reminder_button, flag=wx.ALIGN_CENTER|wx.ALL, border=10)
+    
+    # 結果顯示區
+    self.result_text = wx.TextCtrl(self, style=wx.TE_MULTILINE|wx.TE_READONLY)
+    vbox.Add(self.result_text, proportion=1, flag=wx.EXPAND|wx.ALL, border=10)
+    
+    self.SetSizer(vbox)
+  
+  def on_show_grades(self, event):
+    try:
+      cid = self.cid_text.GetValue().strip()
+      
+      if not cid:
+        wx.MessageBox('請輸入課程代碼', '提示', wx.OK | wx.ICON_WARNING)
+        return
+      
+      sql = """
+      SELECT CONCAT(s.Fname, ' ', s.Lname) AS 姓名, 
+           e.MidScore, e.FinalScore,
+           (e.MidScore * 0.4 + e.FinalScore * 0.6) AS 總成績
+      FROM Enrollment e
+      JOIN STUDENT s ON e.SID = s.SID
+      WHERE e.CID = %s
+      """
+      self.db_app.cursor.execute(sql, (cid,))
+      results = self.db_app.cursor.fetchall()
+      
+      message = f"課程 {cid} 成績:\n\n"
+      for row in results:
+        mid = row[1] if row[1] is not None else '未輸入'
+        final = row[2] if row[2] is not None else '未輸入'
+        total = f"{row[3]:.2f}" if row[3] is not None else '未計算'
+        message += f"姓名: {row[0]}, 期中: {mid}, 期末: {final}, 總成績: {total}\n"
+      
+      if not results:
+        message = "查無資料"
+      
+      self.result_text.SetValue(message)
+    except Error as e:
+      wx.MessageBox(f'查詢失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
+  
+  def on_show_reminder(self, event):
+    try:
+      sql = """
+      SELECT CONCAT(s.Fname, ' ', s.Lname) AS 姓名, c.Cname AS 科目, 
+           e.MidScore AS 分數, s.Email
+      FROM Reminder r
+      JOIN STUDENT s ON r.SID = s.SID
+      JOIN COURSE c ON r.CID = c.CID
+      JOIN Enrollment e ON r.SID = e.SID AND r.CID = e.CID
+      """
+      self.db_app.cursor.execute(sql)
+      results = self.db_app.cursor.fetchall()
+      
+      message = "預警資料:\n\n"
+      for row in results:
+        message += f"姓名: {row[0]}, 科目: {row[1]}, 分數: {row[2]}, Email: {row[3]}\n"
+      
+      if not results:
+        message = "目前沒有預警資料"
+      
+      self.result_text.SetValue(message)
+    except Error as e:
+      wx.MessageBox(f'查詢失敗: {e}', '錯誤', wx.OK | wx.ICON_ERROR)
 
 if __name__ == '__main__':
   app = wx.App()
