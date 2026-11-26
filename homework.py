@@ -34,12 +34,26 @@ class DatabaseApp(wx.Frame):
     notebook.AddPage(self.score_tab, "成績管理")
     notebook.AddPage(self.query_tab, "查詢")
     
+    # 綁定分頁切換事件
+    notebook.Bind(wx.EVT_NOTEBOOK_PAGE_CHANGED, self.on_page_changed)
+    
     sizer = wx.BoxSizer()
     sizer.Add(notebook, 1, wx.EXPAND)
     panel.SetSizer(sizer)
     
     self.Centre()
     self.Show()
+  
+  def on_page_changed(self, event):
+    # 當切換分頁時更新下拉選單
+    page = event.GetSelection()
+    if page == 2:  # 選課管理
+      self.enroll_tab.refresh_dropdowns()
+    elif page == 3:  # 成績管理
+      self.score_tab.refresh_dropdowns()
+    elif page == 4:  # 查詢
+      self.query_tab.refresh_course_dropdown()
+    event.Skip()
   
   def connect_db(self):
     try:
@@ -453,12 +467,12 @@ class QueryTab(wx.Panel):
     
     vbox = wx.BoxSizer(wx.VERTICAL)
     
-    # 查詢課程成績
+    # 查詢課程成績 - 使用下拉選單
     hbox1 = wx.BoxSizer(wx.HORIZONTAL)
     label1 = wx.StaticText(self, label='課程代碼:')
     hbox1.Add(label1, flag=wx.RIGHT|wx.ALIGN_CENTER_VERTICAL, border=8)
-    self.cid_text = wx.TextCtrl(self)
-    hbox1.Add(self.cid_text, proportion=1)
+    self.cid_choice = wx.Choice(self)
+    hbox1.Add(self.cid_choice, proportion=1)
     vbox.Add(hbox1, flag=wx.EXPAND|wx.ALL, border=10)
     
     grades_button = wx.Button(self, label='查詢課程成績')
@@ -478,14 +492,29 @@ class QueryTab(wx.Panel):
     vbox.Add(self.result_text, proportion=1, flag=wx.EXPAND|wx.ALL, border=10)
     
     self.SetSizer(vbox)
+    
+    # 初始化下拉選單
+    self.refresh_course_dropdown()
+  
+  def refresh_course_dropdown(self):
+    """更新課程下拉選單"""
+    self.cid_choice.Clear()
+    courses = self.db_app.get_courses()
+    self.course_data = {}
+    for cid, cname in courses:
+      display = f"{cid} - {cname}"
+      self.cid_choice.Append(display)
+      self.course_data[display] = cid
   
   def on_show_grades(self, event):
     try:
-      cid = self.cid_text.GetValue().strip()
+      cid_display = self.cid_choice.GetStringSelection()
       
-      if not cid:
-        wx.MessageBox('請輸入課程代碼', '提示', wx.OK | wx.ICON_WARNING)
+      if not cid_display:
+        wx.MessageBox('請選擇課程代碼', '提示', wx.OK | wx.ICON_WARNING)
         return
+      
+      cid = self.course_data[cid_display]
       
       sql = """
       SELECT CONCAT(s.Fname, ' ', s.Lname) AS 姓名, 
